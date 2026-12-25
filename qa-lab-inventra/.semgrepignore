@@ -1,0 +1,5 @@
+# Konfigurasi Semgrep Ignore untuk Inventra Lab
+.venv/
+node_modules/
+reports/
+*.db
