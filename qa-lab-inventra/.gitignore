@@ -1,0 +1,16 @@
+# Jangan pernah commit file environment berisi rahasia asli
+.env
+.env.*
+!.env.example
+
+# Artefak lokal & hasil laporan sementara
+__pycache__/
+*.pyc
+*.db
+.venv/
+.tools/
+.auth/
+reports/
+node_modules/
+test-results/
+playwright-report/
