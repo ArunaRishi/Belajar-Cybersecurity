@@ -1,0 +1,4 @@
+# [FIXED - MODUL 3] Versi dependensi diperbarui ke rilis aman bebas CVE HIGH/CRITICAL
+urllib3==2.8.0
+PyYAML==6.0.2
+requests==2.32.5
