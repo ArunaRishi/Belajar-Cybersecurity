@@ -1,0 +1,8 @@
+[
+  "qa/selenium/tests/test_item_form_ddt.py::test_create_item_data_driven[TC_ITM_01_Positive]",
+  "qa/selenium/tests/test_item_form_ddt.py::test_create_item_data_driven[TC_ITM_02_Negative_Empty]",
+  "qa/selenium/tests/test_item_form_ddt.py::test_create_item_data_driven[TC_ITM_03_Boundary_MinLen]",
+  "qa/selenium/tests/test_item_form_ddt.py::test_create_item_data_driven[TC_ITM_04_Boundary_NegStock]",
+  "qa/selenium/tests/test_item_form_ddt.py::test_create_item_data_driven[TC_ITM_05_Security_XSS]",
+  "qa/selenium/tests/test_item_form_ddt.py::test_create_item_data_driven[TC_ITM_06_Negative_DuplicateSKU]"
+]
