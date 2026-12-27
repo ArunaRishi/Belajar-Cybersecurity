@@ -1,0 +1,7 @@
+# Konfigurasi Rule OWASP ZAP Baseline Scan (Format: RULE_ID<TAB>ACTION<TAB>DESCRIPTION)
+# ACTION: FAIL (gagalkan CI), WARN (peringatan), IGNORE (abaikan terukur)
+10020	FAIL	Missing Anti-clickjacking Header (X-Frame-Options / frame-ancestors)
+10021	FAIL	X-Content-Type-Options Header Missing
+10038	FAIL	Content Security Policy (CSP) Header Not Set
+10055	WARN	CSP Wildcard / Unsafe Directive Check
+10096	IGNORE	Timestamp Disclosure (acceptable in local lab API responses)

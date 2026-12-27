@@ -1,0 +1,122 @@
+{
+  "info": {
+    "name": "Latihan API Mandiri - Inventra",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health Check & Security Header",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+            "pm.test('Service sehat', function () { pm.expect(pm.response.json().status).to.eql('ok'); });",
+            "pm.test('Header X-Frame-Options DENY aktif', function () { pm.expect(pm.response.headers.get('X-Frame-Options')).to.eql('DENY'); });"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "2. Login Staff (Simpan tokenStaff)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"username\":\"qa_staff\",\"password\":\"StaffLab123!\"}" },
+        "url": "{{baseUrl}}/api/auth/login"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Login Staff 200', function () { pm.response.to.have.status(200); });",
+            "const res = pm.response.json();",
+            "pm.environment.set('tokenStaff', res.access_token);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "3. Buat Order Baru (Simpan orderId)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenStaff}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"sku\":\"INV-KB-003\",\"qty\":1,\"note\":\"Order dari Newman\"}" },
+        "url": "{{baseUrl}}/api/orders"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Create Order 201 Created', function () { pm.response.to.have.status(201); });",
+            "const res = pm.response.json();",
+            "pm.test('Status awal PENDING', function () { pm.expect(res.status).to.eql('PENDING'); });",
+            "pm.environment.set('orderId', String(res.id));"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "4. Uji Keamanan RBAC: Staff Approve WAJIB 403",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenStaff}}" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/approve"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Staff ditolak approve (403 Forbidden)', function () { pm.response.to.have.status(403); });"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "5. Login Manager (Simpan tokenManager)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"username\":\"qa_manager\",\"password\":\"ManagerLab123!\"}" },
+        "url": "{{baseUrl}}/api/auth/login"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Login Manager 200', function () { pm.response.to.have.status(200); });",
+            "const res = pm.response.json();",
+            "pm.environment.set('tokenManager', res.access_token);"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "6. Positive: Manager Approve Order (200 APPROVED)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenManager}}" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/approve"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Manager approve 200 OK', function () { pm.response.to.have.status(200); });",
+            "pm.test('Status berubah jadi APPROVED', function () { pm.expect(pm.response.json().status).to.eql('APPROVED'); });"
+          ]
+        }
+      }]
+    }
+  ]
+}

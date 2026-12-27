@@ -1,0 +1,7 @@
+case_id,category,name,sku,stock,expected_msg
+TC_ITM_01,Positive,Mouse Wireless Ergonomis,INV-MS-101,10,Data item berhasil disimpan
+TC_ITM_02,Negative_Empty,,INV-MS-102,5,Nama item wajib diisi
+TC_ITM_03,Boundary_MinLen,AB,INV-MS-103,5,Nama item minimal 3 karakter
+TC_ITM_04,Boundary_NegStock,Kabel HDMI 2m,INV-MS-104,-1,Stok tidak boleh bernilai negatif
+TC_ITM_05,Security_XSS,<script>alert(1)</script>,INV-MS-105,1,Karakter tidak diizinkan atau tersanitasi
+TC_ITM_06,Negative_DuplicateSKU,Laptop Duplikat,INV-LT-001,3,SKU sudah terdaftar

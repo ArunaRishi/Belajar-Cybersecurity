@@ -1,0 +1,34 @@
+# Environment & secret files (never commit real secrets)
+.env
+*.env
+!.env.example
+.auth/
+**/.auth/
+
+# Python virtual environments, caches & local SQLite databases
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+**/.pytest_cache/
+*.db
+
+# Node dependencies & portable tool binaries
+node_modules/
+**/node_modules/
+.tools/
+**/.tools/
+
+# Generated test reports & temporary artifacts
+qa-lab-inventra/reports/
+playwright-report/
+**/playwright-report/
+test-results/
+**/test-results/
+latihan-saya/bukti_selenium.png
+latihan-saya/selenium_pom/screenshots/
+latihan-saya/selenium_pom/laporan*.html
+latihan-saya/api_saya/laporan_api.html
+latihan-saya/k6_saya/ringkasan_k6.json

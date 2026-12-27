@@ -1,0 +1,27 @@
+rules:
+  - id: inventra-hindari-raw-sql-python
+    patterns:
+      - pattern-either:
+          - pattern: $DB.execute(f"...")
+          - pattern: $DB.execute($A + $B)
+          - pattern: $DB.execute("..." % $VAL)
+      - pattern-not: $DB.execute("...")
+    message: >
+      Terdeteksi kueri SQL dinamis tanpa parameterisasi (risiko SQL Injection).
+      Gunakan placeholder tanda tanya (?) atau %s dengan tuple parameter.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      owasp: "A03:2021 - Injection"
+      cwe: "CWE-89"
+
+  - id: inventra-hindari-xss-dom-js
+    pattern: $EL.innerHTML = $DATA
+    message: >
+      Hindari menyisipkan data mentah ke innerHTML (risiko DOM XSS).
+      Gunakan textContent atau sanitasi input terlebih dahulu.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      owasp: "A03:2021 - Injection"
+      cwe: "CWE-79"

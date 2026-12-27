@@ -1,0 +1,9 @@
+{
+  "name": "Inventra Lokal",
+  "values": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000", "enabled": true },
+    { "key": "tokenStaff", "value": "", "enabled": true },
+    { "key": "tokenManager", "value": "", "enabled": true },
+    { "key": "orderId", "value": "", "enabled": true }
+  ]
+}

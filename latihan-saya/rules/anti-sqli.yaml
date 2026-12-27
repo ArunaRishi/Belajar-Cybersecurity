@@ -1,0 +1,8 @@
+rules:
+  - id: larangan-raw-sql-python
+    languages: [python]
+    severity: ERROR
+    message: "Bahaya SQL Injection! Jangan gabungkan variabel langsung ke SQL. Gunakan placeholder (?)."
+    pattern-either:
+      - pattern: $DB.execute(f"...")
+      - pattern: $DB.execute($A + $B)

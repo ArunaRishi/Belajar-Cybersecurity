@@ -1,0 +1,12 @@
+{
+  "name": "inventra-lab-playwright",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report ../../reports/playwright-html"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0"
+  }
+}
