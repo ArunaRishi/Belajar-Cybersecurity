@@ -1,0 +1,172 @@
+name: QA Automation & DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Nightly full regression & load test setiap pukul 02:00 WIB (19:00 UTC)
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # =========================================================================
+  # STAGE 1: Static Security Gate (SAST Semgrep + SCA/Secret/Dockerfile Trivy)
+  # Fail-Fast: gagal di sini langsung memblokir Stage 2 & Stage 3
+  # =========================================================================
+  static-security-gate:
+    name: "Stage 1: SAST (Semgrep) & SCA/Docker (Trivy)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Semgrep
+        run: pip install semgrep
+
+      - name: Unit Test Custom Semgrep Rules
+        run: |
+          semgrep --metrics=off --test --config qa-lab-inventra/qa/security/custom-rules.yaml qa-lab-inventra/qa/security/custom-rules.py
+          semgrep --metrics=off --test --config latihan-saya/rules/anti-sqli.yaml latihan-saya/rules/anti-sqli.py
+
+      - name: Run Semgrep SAST Blocking Gate
+        run: |
+          semgrep scan --metrics=off --error --config qa-lab-inventra/qa/security/custom-rules.yaml qa-lab-inventra/backend qa-lab-inventra/frontend
+          semgrep scan --metrics=off --error --config latihan-saya/rules/anti-sqli.yaml latihan-saya/app
+
+      - name: Run Trivy SCA & Secret Scan (HIGH/CRITICAL Blocking)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'
+
+      - name: Run Trivy Dockerfile Misconfiguration Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'config'
+          scan-ref: '.'
+          exit-code: '1'
+
+      - name: Generate CycloneDX SBOM Artifact
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'cyclonedx'
+          output: 'sbom-belajar-cybersecurity.cdx.json'
+
+      - name: Upload CycloneDX SBOM
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom-cyclonedx
+          path: sbom-belajar-cybersecurity.cdx.json
+          retention-days: 14
+
+  # =========================================================================
+  # STAGE 2: DAST Runtime Audit + Newman API + Playwright E2E + Selenium DDT
+  # =========================================================================
+  functional-and-dast-gate:
+    name: "Stage 2: DAST, Newman API, Playwright & Selenium"
+    needs: static-security-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Ensure reports directory exists
+        run: mkdir -p qa-lab-inventra/reports
+
+      - name: Run DAST & Runtime Access Control Audit (Headers, IDOR, RBAC)
+        run: python qa-lab-inventra/qa/security/dast_runtime_audit.py
+
+      - name: Run Newman API Functional & Security Regression
+        run: |
+          npm --prefix qa-lab-inventra/qa/api ci
+          node qa-lab-inventra/qa/api/run-newman.mjs
+
+      - name: Run Playwright Modern E2E (storageState + API Mocking)
+        run: |
+          npm --prefix qa-lab-inventra/qa/playwright ci
+          npx --prefix qa-lab-inventra/qa/playwright playwright install --with-deps chromium
+          npm --prefix qa-lab-inventra/qa/playwright test
+
+      - name: Run Selenium CSV Data-Driven Suite
+        run: |
+          pip install pytest selenium pytest-html
+          pytest qa-lab-inventra/qa/selenium/tests/test_item_form_ddt.py -v --html=qa-lab-inventra/reports/selenium-report.html --self-contained-html
+
+      - name: Upload QA HTML Reports & Failure Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-functional-reports
+          path: |
+            qa-lab-inventra/reports/newman-report.html
+            qa-lab-inventra/reports/playwright-html/
+            qa-lab-inventra/reports/selenium-report.html
+            qa-lab-inventra/reports/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # =========================================================================
+  # STAGE 3: Performance & SLA Load Testing Gate (Grafana k6)
+  # =========================================================================
+  performance-and-release-gate:
+    name: "Stage 3: Grafana k6 Load Test & SLA Gate"
+    needs: functional-and-dast-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Grafana k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 Load Test (Enforce p95<500ms & error<1%)
+        run: node qa-lab-inventra/qa/perf/run-k6.mjs
+
+      - name: Upload k6 Summary Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k6-load-summary
+          path: qa-lab-inventra/reports/k6-summary.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -48,6 +48,7 @@ def driver():
     opts.add_argument("--window-size=1366,768")
     opts.add_argument("--disable-gpu")
     opts.add_argument("--no-sandbox")
+    opts.add_argument("--disable-dev-shm-usage")
     drv = webdriver.Chrome(options=opts)
     yield drv
     drv.quit()

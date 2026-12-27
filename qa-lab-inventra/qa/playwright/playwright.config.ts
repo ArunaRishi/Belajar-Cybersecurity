@@ -15,7 +15,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: 'http://127.0.0.1:18085',
-    channel: 'chrome',
+    ...(process.env.CI ? {} : { channel: 'chrome' }),
     headless: true,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',

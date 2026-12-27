@@ -1,5 +1,7 @@
 # Belajar Cybersecurity: QA Automation & DevSecOps Lab
 
+[![QA Automation & DevSecOps Pipeline](https://github.com/ArunaRishi/Belajar-Cybersecurity/actions/workflows/qa-security.yml/badge.svg)](https://github.com/ArunaRishi/Belajar-Cybersecurity/actions/workflows/qa-security.yml)
+
 Repositori latihan praktik langsung **QA Automation & Application Security (DevSecOps)** dari Bab 1 sampai Bab 10, mencakup SAST, SCA/IaC, DAST, UI Automation, API Automation, Load Testing, dan CI/CD Quality Gates.
 
 ## Struktur Proyek
