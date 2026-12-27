@@ -435,9 +435,14 @@ class InventraHandler(BaseHTTPRequestHandler):
         return self._send_json(404, {"error": "endpoint tidak ditemukan"})
 
 
+class HighConcurrencyHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def run_server(port: int = 8000):
     repo.init_db()
-    server = ThreadingHTTPServer(("127.0.0.1", port), InventraHandler)
+    server = HighConcurrencyHTTPServer(("127.0.0.1", port), InventraHandler)
     print(f"Inventra Lab aktif di http://127.0.0.1:{port}")
     server.serve_forever()
 

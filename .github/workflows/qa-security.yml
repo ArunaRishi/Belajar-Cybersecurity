@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  security-events: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,11 +21,11 @@ concurrency:
 
 jobs:
   # =========================================================================
-  # STAGE 1: Static Security Gate (SAST Semgrep + SCA/Secret/Dockerfile Trivy)
-  # Fail-Fast: gagal di sini langsung memblokir Stage 2 & Stage 3
+  # STAGE 1: Static Security Gate (SAST Semgrep + SCA/Docker Trivy + SARIF)
+  # Fail-Fast: gagal di sini langsung memblokir seluruh Stage 2 & Stage 3
   # =========================================================================
   static-security-gate:
-    name: "Stage 1: SAST (Semgrep) & SCA/Docker (Trivy)"
+    name: "Stage 1: SAST (Semgrep) & SCA/Docker (Trivy) + SARIF"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -42,19 +44,38 @@ jobs:
           semgrep --metrics=off --test --config qa-lab-inventra/qa/security/custom-rules.yaml qa-lab-inventra/qa/security/custom-rules.py
           semgrep --metrics=off --test --config latihan-saya/rules/anti-sqli.yaml latihan-saya/rules/anti-sqli.py
 
-      - name: Run Semgrep SAST Blocking Gate
+      - name: Run Semgrep SAST Gate & Export SARIF
         run: |
-          semgrep scan --metrics=off --error --config qa-lab-inventra/qa/security/custom-rules.yaml qa-lab-inventra/backend qa-lab-inventra/frontend
-          semgrep scan --metrics=off --error --config latihan-saya/rules/anti-sqli.yaml latihan-saya/app
+          semgrep scan --metrics=off --error \
+            --sarif --sarif-output=semgrep-results.sarif \
+            --config qa-lab-inventra/qa/security/custom-rules.yaml \
+            --config latihan-saya/rules/anti-sqli.yaml \
+            qa-lab-inventra/backend qa-lab-inventra/frontend latihan-saya/app
 
-      - name: Run Trivy SCA & Secret Scan (HIGH/CRITICAL Blocking)
+      - name: Upload Semgrep SARIF to GitHub Security Tab
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: semgrep-results.sarif
+          category: semgrep-sast
+
+      - name: Run Trivy SCA & Secret Scan (Export SARIF + Blocking)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
           scanners: 'vuln,secret'
           severity: 'HIGH,CRITICAL'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
           exit-code: '1'
+
+      - name: Upload Trivy SARIF to GitHub Security Tab
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-sca
 
       - name: Run Trivy Dockerfile Misconfiguration Scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -80,10 +101,10 @@ jobs:
           retention-days: 14
 
   # =========================================================================
-  # STAGE 2: DAST Runtime Audit + Newman API + Playwright E2E + Selenium DDT
+  # STAGE 2 (PARALEL): 3 Job berjalan serentak untuk mempercepat CI Lead Time
   # =========================================================================
-  functional-and-dast-gate:
-    name: "Stage 2: DAST, Newman API, Playwright & Selenium"
+  stage-2a-dast-zap-api:
+    name: "Stage 2A: DAST, OWASP ZAP & Newman API"
     needs: static-security-gate
     runs-on: ubuntu-latest
     steps:
@@ -95,21 +116,70 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 22 (with npm cache)
         uses: actions/setup-node@v7
         with:
           node-version: '22'
-
-      - name: Ensure reports directory exists
-        run: mkdir -p qa-lab-inventra/reports
+          cache: 'npm'
+          cache-dependency-path: qa-lab-inventra/qa/api/package-lock.json
 
       - name: Run DAST & Runtime Access Control Audit (Headers, IDOR, RBAC)
         run: python qa-lab-inventra/qa/security/dast_runtime_audit.py
+
+      - name: Run OWASP ZAP Baseline Scan (Docker) against live Inventra Lab
+        run: |
+          mkdir -p qa-lab-inventra/reports/zap
+          cp qa-lab-inventra/qa/security/zap-rules.tsv qa-lab-inventra/reports/zap/zap-rules.tsv
+          chmod -R 777 qa-lab-inventra/reports/zap
+          PORT=8000 INVENTRA_DB_PATH=/tmp/zap_inventra.db python qa-lab-inventra/backend/server.py &
+          SERVER_PID=$!
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8000/api/health && break || sleep 0.5; done
+          ZAP_EXIT=0
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/qa-lab-inventra/reports/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t http://127.0.0.1:8000 \
+            -c zap-rules.tsv \
+            -I -m 1 \
+            -r zap-baseline-report.html || ZAP_EXIT=$?
+          kill $SERVER_PID || true
+          exit $ZAP_EXIT
 
       - name: Run Newman API Functional & Security Regression
         run: |
           npm --prefix qa-lab-inventra/qa/api ci
           node qa-lab-inventra/qa/api/run-newman.mjs
+
+      - name: Upload DAST ZAP & Newman HTML Reports
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dast-zap-api-reports
+          path: |
+            qa-lab-inventra/reports/zap/zap-baseline-report.html
+            qa-lab-inventra/reports/newman-report.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  stage-2b-playwright:
+    name: "Stage 2B: Playwright Modern E2E"
+    needs: static-security-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js 22 (with npm cache)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: qa-lab-inventra/qa/playwright/package-lock.json
 
       - name: Run Playwright Modern E2E (storageState + API Mocking)
         run: |
@@ -117,19 +187,40 @@ jobs:
           npx --prefix qa-lab-inventra/qa/playwright playwright install --with-deps chromium
           npm --prefix qa-lab-inventra/qa/playwright test
 
-      - name: Run Selenium CSV Data-Driven Suite
-        run: |
-          pip install pytest selenium pytest-html
-          pytest qa-lab-inventra/qa/selenium/tests/test_item_form_ddt.py -v --html=qa-lab-inventra/reports/selenium-report.html --self-contained-html
-
-      - name: Upload QA HTML Reports & Failure Screenshots
+      - name: Upload Playwright Interactive HTML Report
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: qa-functional-reports
+          name: playwright-e2e-report
+          path: qa-lab-inventra/reports/playwright-html/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  stage-2c-selenium:
+    name: "Stage 2C: Selenium CSV Data-Driven"
+    needs: static-security-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Run Selenium CSV Data-Driven Suite
+        run: |
+          mkdir -p qa-lab-inventra/reports
+          pip install pytest selenium pytest-html
+          pytest qa-lab-inventra/qa/selenium/tests/test_item_form_ddt.py -v --html=qa-lab-inventra/reports/selenium-report.html --self-contained-html
+
+      - name: Upload Selenium HTML Report & Failure Screenshots
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: selenium-ddt-report
           path: |
-            qa-lab-inventra/reports/newman-report.html
-            qa-lab-inventra/reports/playwright-html/
             qa-lab-inventra/reports/selenium-report.html
             qa-lab-inventra/reports/screenshots/
           if-no-files-found: ignore
@@ -137,10 +228,11 @@ jobs:
 
   # =========================================================================
   # STAGE 3: Performance & SLA Load Testing Gate (Grafana k6)
+  # Baru berjalan jika SEMUA 3 job paralel Stage 2 lulus 100%
   # =========================================================================
   performance-and-release-gate:
     name: "Stage 3: Grafana k6 Load Test & SLA Gate"
-    needs: functional-and-dast-gate
+    needs: [stage-2a-dast-zap-api, stage-2b-playwright, stage-2c-selenium]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

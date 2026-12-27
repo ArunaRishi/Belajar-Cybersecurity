@@ -14,13 +14,16 @@ DB_PATH = Path(
 
 
 def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 10000;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
     return conn
 
 
 def init_db() -> None:
     conn = get_connection()
+    conn.execute("PRAGMA journal_mode = WAL;")
     cur = conn.cursor()
     cur.executescript(
         """
